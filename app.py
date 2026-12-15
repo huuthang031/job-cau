@@ -1,5 +1,5 @@
 import html
-"""Màn hình lọc job tàu từ các tentative.json trên Supabase Storage."""
+
 import os, re, unicodedata, requests, pandas as pd, streamlit as st
 from PIL import Image, ImageDraw, ImageFont
 import io, base64
@@ -635,7 +635,7 @@ def render():
         render_productivity()
 
 
-st.set_page_config(page_title='Lọc Job Tàu', page_icon='🚢', layout='wide')
+st.set_page_config(page_title='Yard Tan Vu', page_icon='🚢', layout='wide')
 st.markdown('''
 <style>
 @media (min-width: 900px) {
@@ -656,5 +656,5 @@ st.markdown('''
 }
 </style>
 ''', unsafe_allow_html=True)
-st.title('🚢 Lọc Job Tàu')
+st.title('🚢 Công cụ cho Foreman TV')
 render()
