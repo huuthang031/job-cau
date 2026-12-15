@@ -1,5 +1,5 @@
 import html
-
+"""Màn hình lọc job tàu từ các tentative.json trên Supabase Storage."""
 import os, re, unicodedata, requests, pandas as pd, streamlit as st
 from PIL import Image, ImageDraw, ImageFont
 import io, base64
@@ -221,7 +221,7 @@ def load_jobs():
     return jobs_df
 
 def render_export():
-    st.subheader('Lọc job xuất tàu')
+    st.subheader('Lọc job tàu')
 
     # Tải dữ liệu một lần trong phiên; bộ lọc không làm mới nguồn.
     if st.button('🔄 Làm mới dữ liệu', key='reload_vessel_jobs'):
@@ -507,6 +507,7 @@ def render_export():
     st.markdown(table_html,unsafe_allow_html=True)
 
 
+@st.fragment(run_every='60s')
 def render_productivity():
     st.subheader('📊 Sản lượng xe')
     if st.button('🔄 Làm mới dữ liệu', key='refresh_productivity_data'):
@@ -514,10 +515,17 @@ def render_productivity():
         st.session_state.pop('vessel_jobs_loaded_at', None)
         load_jobs.clear()
         st.rerun()
+    st.caption('Tự làm mới dữ liệu mỗi 60 giây khi trang đang mở.')
     try:
-        if 'vessel_jobs_df' not in st.session_state:
+        from zoneinfo import ZoneInfo
+        refresh_now=pd.Timestamp.now(tz=ZoneInfo('Asia/Ho_Chi_Minh'))
+        loaded_at=st.session_state.get('vessel_jobs_loaded_at')
+        age_seconds=(refresh_now-loaded_at).total_seconds() if loaded_at is not None else 999999
+        if 'vessel_jobs_df' not in st.session_state or age_seconds >= 60:
+            # Tự tải lại nguồn Jobs tối đa mỗi 60 giây khi tab đang mở.
+            load_jobs.clear()
             st.session_state['vessel_jobs_df']=load_jobs()
-            st.session_state['vessel_jobs_loaded_at']=pd.Timestamp.now()
+            st.session_state['vessel_jobs_loaded_at']=refresh_now
         raw=st.session_state['vessel_jobs_df'].copy()
     except Exception as e:
         st.error('Không tải được dữ liệu sản lượng: '+str(e)); return
@@ -635,7 +643,7 @@ def render():
         render_productivity()
 
 
-st.set_page_config(page_title='Yard Tan Vu', page_icon='🚢', layout='wide')
+st.set_page_config(page_title='Lọc Job Tàu', page_icon='🚢', layout='wide')
 st.markdown('''
 <style>
 @media (min-width: 900px) {
@@ -656,5 +664,5 @@ st.markdown('''
 }
 </style>
 ''', unsafe_allow_html=True)
-st.title('🚢 Công cụ cho Foreman TV')
+st.title('🚢 Lọc Job Tàu')
 render()
