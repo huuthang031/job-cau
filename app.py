@@ -56,7 +56,7 @@ def _storage_headers():
     if not url or not key:
         raise RuntimeError('Thiếu SUPABASE_VESSEL_PLANS_URL hoặc SUPABASE_VESSEL_PLANS_KEY (Supabase riêng cho job tàu).')
     return url,{'apikey':key,'Authorization':'Bearer '+key,'Content-Type':'application/json'}
-@st.cache_data(ttl=300, show_spinner='Đang tải và ghép Jobs với Tentative...')
+@st.cache_data(ttl=300, show_spinner='Đang tải dữ liệu ...')
 def load_jobs():
     from urllib.parse import quote
     url,h=_storage_headers()
@@ -363,7 +363,7 @@ def render():
     f.insert(0,'STT',range(1,len(f)+1))
     f=f.rename(columns={'container':'Số container','yard_pos':'Vị trí','cy':'CY','transfer_port':'Cảng dỡ','weight':'TL','cargo_type':'Loại hàng','size':'Kích cỡ','status':'Trạng thái'})
     f=f.rename(columns={'truck':'Xe vận chuyển','tentative_status_raw':'Trạng thái gốc (Tentative)'})
-    cols=['STT','Số container','Kích cỡ','Vị trí','CY','Cảng dỡ','TL','Loại hàng','Trạng thái','Trạng thái gốc (Tentative)','Xe vận chuyển']
+    cols=['STT','Số container','Kích cỡ','Vị trí','CY','Cảng dỡ','TL','Loại hàng','Trạng thái','Trạng thái cont','Xe VC']
     view=f[[c for c in cols if c in f.columns]].copy()
     # Hiển thị trọng lượng với đúng hai chữ số thập phân.
     if 'TL' in view.columns:
