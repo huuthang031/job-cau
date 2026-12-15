@@ -56,7 +56,7 @@ def _storage_headers():
     if not url or not key:
         raise RuntimeError('Thiếu SUPABASE_VESSEL_PLANS_URL hoặc SUPABASE_VESSEL_PLANS_KEY (Supabase riêng cho job tàu).')
     return url,{'apikey':key,'Authorization':'Bearer '+key,'Content-Type':'application/json'}
-@st.cache_data(ttl=300, show_spinner='Đang tải dữ liệu ...')
+@st.cache_data(ttl=300, show_spinner='Đang tải và ghép Jobs với Tentative...')
 def load_jobs():
     from urllib.parse import quote
     url,h=_storage_headers()
@@ -155,6 +155,11 @@ def load_jobs():
         except Exception as e:
             session_errors.append(f'{vessel} ({sid}) jobs.json: {e}')
 
+        # Nếu session không có Job đủ điều kiện thì không cần tải Tentative.
+        session_jobs=[r for r in jobs_records if r.get('session_id')==sid]
+        if not session_jobs:
+            continue
+
         # Tentative lấy theo session, dùng làm nguồn bổ sung theo container.
         try:
             tent_doc=fetch_json(f'{sid}/tentative.json')
@@ -175,12 +180,19 @@ def load_jobs():
                 row['_source']='tentative'
                 if row['container']: tentative_records.append(row)
         except Exception as e:
-            session_errors.append(f'{vessel} ({sid}) tentative.json: {e}')
+            msg=f'{vessel} ({sid}) Tentative không tải được: {e}'
+            session_errors.append(msg)
+            for rec in session_jobs:
+                rec['_tentative_error']=msg
 
     jobs_df=pd.DataFrame(jobs_records)
     if jobs_df.empty:
-        detail='; '.join(session_errors[:4])
-        raise RuntimeError(f'Đã đọc Jobs theo session nhưng không có bản ghi thỏa IO=Export và Status khác C (đọc {jobs_total} dòng; sau lọc {jobs_filtered}). '+detail)
+        # Không có bản ghi phù hợp là kết quả lọc hợp lệ, không phải lỗi tải nguồn.
+        return pd.DataFrame(columns=[
+            'container','vessel_name','session_id','berth','transfer_port','size',
+            'cargo_type','weight','cy','yard_pos','status','tentative_status_raw',
+            'ptgn','truck','_tentative_error'
+        ])
 
     tent_df=pd.DataFrame(tentative_records)
     if not tent_df.empty:
@@ -235,7 +247,13 @@ def render():
             st.warning('Tự làm mới chưa thành công, đang giữ dữ liệu đã tải: '+str(e))
 
     if df.empty:
-        st.info('Không có Jobs thỏa IO=Export và Status khác C.'); return
+        st.info('Hiện không có Job cầu nào thỏa điều kiện nguồn: IO = Export và Status khác C. Đã đọc Jobs nhưng kết quả lọc bằng 0; đây không phải lỗi Supabase.')
+        return
+
+    if '_tentative_error' in df.columns:
+        warnings=sorted(set(str(x) for x in df['_tentative_error'].dropna() if str(x).strip()))
+        for warning in warnings:
+            st.warning(warning + ' — vẫn hiển thị Jobs; cột trạng thái gốc Tentative có thể trống.')
 
     # Chuẩn hóa kích cỡ thành đúng các nhóm 20, 40 và 45.
     def nhom_size(value):
@@ -363,7 +381,7 @@ def render():
     f.insert(0,'STT',range(1,len(f)+1))
     f=f.rename(columns={'container':'Số container','yard_pos':'Vị trí','cy':'CY','transfer_port':'Cảng dỡ','weight':'TL','cargo_type':'Loại hàng','size':'Kích cỡ','status':'Trạng thái'})
     f=f.rename(columns={'truck':'Xe vận chuyển','tentative_status_raw':'Trạng thái gốc (Tentative)'})
-    cols=['STT','Số container','Kích cỡ','Vị trí','CY','Cảng dỡ','TL','Loại hàng','Trạng thái','Trạng thái cont','Xe VC']
+    cols=['STT','Số container','Kích cỡ','Vị trí','CY','Cảng dỡ','TL','Loại hàng','Trạng thái','Trạng thái gốc (Tentative)','Xe vận chuyển']
     view=f[[c for c in cols if c in f.columns]].copy()
     # Hiển thị trọng lượng với đúng hai chữ số thập phân.
     if 'TL' in view.columns:
