@@ -136,17 +136,16 @@ def load_jobs():
                 io_value=str(pick(raw,'io','class','job_class','direction')).strip().casefold()
                 status_value=str(pick(raw,'status','job_status')).strip().upper()
                 # Lọc nguồn: IO Export và mọi trạng thái trừ C.
-                if io_value not in {'export','exp','e'} or status_value=='C': continue
                 cntr=str(pick(raw,'cntr','container','container_no','container_number','cntr_no')).strip().upper()
                 if not cntr: continue
                 jobs_filtered+=1
                 jobs_records.append({
-                    'container':cntr,'vessel_name':vessel,'session_id':sid,'berth':berth,
+                    'container':cntr,'io':io_value,'vessel_name':vessel,'session_id':sid,'berth':berth,
                     'transfer_port':pick(raw,'pod','port_of_discharge','discharge_port'),
                     'size':pick(raw,'size','container_size'),'cargo_type':pick(raw,'cargo_type','cargo','commodity'),
                     'weight':pick(raw,'weight','gross_weight','tons'),'cy':pick(raw,'cy','designated_pos'),
                     'yard_pos':pick(raw,'yard_pos','yard_position','pos','position','location'),
-                    'status':status_value or '—','tentative_status_raw':'','ptgn':pick(raw,'ptgn','point','destination_type'),
+                    'status':status_value or '—','_jobs_status':status_value or '','tentative_status_raw':'','ptgn':pick(raw,'ptgn','point','destination_type'),
                     'truck':pick(raw,'truck','truck_no','vehicle','vehicle_no'),
                     'opr':pick(raw,'opr','operator'),'pol':pick(raw,'pol'),'fpod':pick(raw,'fpod'),
                     'iso':pick(raw,'iso'),'fe':pick(raw,'fe'),'job_type':pick(raw,'job_type'),
@@ -189,7 +188,7 @@ def load_jobs():
     if jobs_df.empty:
         # Không có bản ghi phù hợp là kết quả lọc hợp lệ, không phải lỗi tải nguồn.
         return pd.DataFrame(columns=[
-            'container','vessel_name','session_id','berth','transfer_port','size',
+            'container','io','vessel_name','session_id','berth','transfer_port','size',
             'cargo_type','weight','cy','yard_pos','status','tentative_status_raw',
             'ptgn','truck','_tentative_error'
         ])
@@ -197,8 +196,10 @@ def load_jobs():
     tent_df=pd.DataFrame(tentative_records)
     if not tent_df.empty:
         tent_df['container']=tent_df['container'].astype(str).str.strip().str.upper()
-        tent_unique=tent_df.drop_duplicates('container',keep='last').set_index('container')
-        jobs_df=jobs_df.set_index('container')
+        tent_df['_merge_key']=tent_df['session_id'].astype(str)+'|'+tent_df['container']
+        jobs_df['_merge_key']=jobs_df['session_id'].astype(str)+'|'+jobs_df['container']
+        tent_unique=tent_df.drop_duplicates('_merge_key',keep='last').set_index('_merge_key')
+        jobs_df=jobs_df.set_index('_merge_key')
         # Ép cột ghép về object/string an toàn trước khi gán. Pandas StringDtype
         # không chấp nhận giá trị số/boolean thô từ Tentative (Invalid value for dtype 'str').
         for col in tent_unique.columns:
@@ -207,8 +208,10 @@ def load_jobs():
             vals=tent_unique[col].reindex(jobs_df.index).astype('object')
             vals=vals.map(lambda x: str(x).strip() if pd.notna(x) else '')
             if col=='status':
-                # Khi trùng container, trạng thái bãi Tentative được ưu tiên.
+                # Tentative bổ sung trạng thái vận hành, nhưng không được ghi đè Job đã hoàn tất (C).
+                completed=jobs_df.get('_jobs_status',jobs_df[col]).astype(str).str.strip().str.upper().eq('C')
                 jobs_df[col]=vals.where(vals.astype(str).str.strip().ne(''),jobs_df[col].astype('object'))
+                jobs_df.loc[completed,'status']='C'
             else:
                 empty=jobs_df[col].isna() | jobs_df[col].astype(str).str.strip().isin(['','nan','None','<NA>'])
                 jobs_df.loc[empty,col]=vals.loc[empty]
@@ -216,7 +219,7 @@ def load_jobs():
     jobs_df['truck']=jobs_df.get('truck','').fillna('').astype(str)
     return jobs_df
 
-def render():
+def render_export():
     st.subheader('Lọc job tàu')
 
     # Tải dữ liệu một lần trong phiên; bộ lọc không làm mới nguồn.
@@ -247,7 +250,13 @@ def render():
             st.warning('Tự làm mới chưa thành công, đang giữ dữ liệu đã tải: '+str(e))
 
     if df.empty:
-        st.info('Hiện không có Job xuất nào')
+        st.info('Hiện tại chưa có Job xuất của tàu nào')
+        return
+    io_norm=df.get('io',pd.Series('',index=df.index)).astype(str).str.strip().str.casefold()
+    status_norm=df.get('status',pd.Series('',index=df.index)).astype(str).str.strip().str.upper()
+    df=df[io_norm.isin(['export','exp','e']) & status_norm.ne('C')].copy()
+    if df.empty:
+        st.info('Hiện tại chưa có Job xuất của tàu nào')
         return
 
     if '_tentative_error' in df.columns:
@@ -497,7 +506,133 @@ def render():
     st.markdown(table_html,unsafe_allow_html=True)
 
 
-if __name__ == '__main__' or True:
-    st.set_page_config(page_title='Lọc Job Tàu', page_icon='🚢', layout='wide')
-    st.title('🚢 Lọc Job Tàu')
-    render()
+def render_productivity():
+    st.subheader('📊 Sản lượng xe')
+    if st.button('🔄 Làm mới dữ liệu', key='refresh_productivity_data'):
+        st.session_state.pop('vessel_jobs_df', None)
+        st.session_state.pop('vessel_jobs_loaded_at', None)
+        load_jobs.clear()
+        st.rerun()
+    try:
+        if 'vessel_jobs_df' not in st.session_state:
+            st.session_state['vessel_jobs_df']=load_jobs()
+            st.session_state['vessel_jobs_loaded_at']=pd.Timestamp.now()
+        raw=st.session_state['vessel_jobs_df'].copy()
+    except Exception as e:
+        st.error('Không tải được dữ liệu sản lượng: '+str(e)); return
+    if raw.empty:
+        st.info('Hiện tại chưa có Job nhập hoàn thành.')
+        return
+    io_norm=raw.get('io',pd.Series('',index=raw.index)).astype(str).str.strip().str.casefold()
+    status_norm=raw.get('status',pd.Series('',index=raw.index)).astype(str).str.strip().str.upper()
+    # Nguồn xác định rõ: Import, Completed (C), thời điểm done_at.
+    d=raw[io_norm.isin(['import','imp','i']) & status_norm.eq('C')].copy()
+    if d.empty:
+        st.info('Hiện tại chưa có Job nhập hoàn thành.')
+        return
+    d['_done']=pd.to_datetime(d.get('done_at',pd.Series(None,index=d.index)),errors='coerce')
+    d=d[d['_done'].notna()].copy()
+    if d.empty:
+        st.warning('Có Job Import trạng thái C nhưng chưa có done_at hợp lệ.')
+        return
+    now=pd.Timestamp.now()
+    # Chuẩn hóa timezone nếu nguồn done_at có timezone.
+    try:
+        tz=d['_done'].dt.tz
+    except Exception:
+        tz=None
+    if tz is not None:
+        now=now.tz_localize(tz) if now.tz is None else now.tz_convert(tz)
+    hour=now.hour
+    shift_start=(hour//6)*6
+    start=now.normalize()+pd.Timedelta(hours=shift_start)
+    end=start+pd.Timedelta(hours=6)
+    d=d[(d['_done']>=start)&(d['_done']<=now)].copy()
+    st.caption(f"Thời gian thống kê: {start.strftime('%d/%m/%Y %H:%M')} – {now.strftime('%d/%m/%Y %H:%M')}  |  Ca: {start.strftime('%H:%M')}–{end.strftime('%H:%M')}")
+    if d.empty:
+        st.info('Hiện tại chưa có Job nhập hoàn thành trong khoảng thời gian thống kê.')
+        return
+
+    # Dedupe container trong phạm vi tàu/session để không cộng trùng sản lượng.
+    d['container']=d.get('container',pd.Series('',index=d.index)).astype(str).str.strip().str.upper()
+    d=d.sort_values('_done').drop_duplicates(['session_id','container'],keep='last')
+    size_raw=d.get('size',pd.Series('',index=d.index)).astype(str).str.strip()
+    size= size_raw.str.extract(r'(?<!\\d)(20|40)(?!\\d)',expand=False)
+    d['_20']=size.eq('20').astype(int)
+    d['_40']=size.eq('40').astype(int)
+    d['truck']=d.get('truck',pd.Series('',index=d.index)).fillna('').astype(str).str.strip()
+    d['vessel_name']=d.get('vessel_name',pd.Series('Chưa rõ tàu',index=d.index)).fillna('Chưa rõ tàu').astype(str).str.strip()
+    d.loc[d['vessel_name'].eq(''),'vessel_name']='Chưa rõ tàu'
+
+    for vessel, group in d.groupby('vessel_name',sort=False):
+        st.markdown(f'### 🚢 {vessel}')
+        # Tổng hợp sản lượng theo từng xe trong tàu/ca.
+        group=group.copy()
+        group['truck']=group['truck'].replace({'nan':'','None':'','<NA>':''}).astype(str).str.strip()
+        by_truck=group[group['truck'].ne('')].copy()
+        if by_truck.empty:
+            st.info('Không có thông tin truck cho các Job hoàn thành trong ca.')
+            continue
+        rows=[]
+        for truck, tg in by_truck.groupby('truck',sort=False):
+            last_done=tg['_done'].max()
+            c20=int(tg['_20'].sum())
+            c40=int(tg['_40'].sum())
+            rows.append({
+                'Số xe':truck,
+                'Cont 20':c20,
+                'Cont 40':c40,
+                'Tổng':c20+c40,
+                'Thời gian cuối cùng':last_done.strftime('%d/%m/%Y %H:%M')
+            })
+        truck_table=pd.DataFrame(rows).sort_values('Số xe',key=lambda s:s.str.casefold()).reset_index(drop=True)
+        truck_table.insert(0,'STT',range(1,len(truck_table)+1))
+        display_table = truck_table.copy()
+        for col in ['Cont 20', 'Cont 40', 'Tổng']:
+            display_table[col] = display_table[col].replace(0, '')
+        styled = display_table.style
+        styled = styled.set_properties(**{'text-align': 'center'})
+        styled = styled.set_table_styles([
+            {'selector': 'th', 'props': [('text-align', 'center'), ('font-weight', '600'), ('background-color', '#F1F5F9'), ('color', '#334155')]},
+            {'selector': 'td', 'props': [('padding', '0.30rem 0.45rem')]},
+        ], overwrite=False)
+        st.dataframe(styled, use_container_width=False, hide_index=True, width=900, column_config={
+            'STT': st.column_config.NumberColumn(width='small'),
+            'Số xe': st.column_config.TextColumn(width='small'),
+            'Cont 20': st.column_config.NumberColumn(width='small'),
+            'Cont 40': st.column_config.NumberColumn(width='small'),
+            'Tổng': st.column_config.NumberColumn(width='small'),
+            'Thời gian cuối cùng': st.column_config.TextColumn(width='medium')
+        })
+
+def render():
+    tab1,tab2=st.tabs(['🚢 Lọc Job Cầu','📊 Sản lượng xe'])
+    with tab1:
+        render_export()
+    with tab2:
+        render_productivity()
+
+
+st.set_page_config(page_title='Lọc Job Tàu', page_icon='🚢', layout='wide')
+st.markdown('''
+<style>
+@media (min-width: 900px) {
+  .stMainBlockContainer {
+    max-width: 1280px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    padding-left: 2rem !important;
+    padding-right: 2rem !important;
+  }
+}
+@media (max-width: 899px) {
+  .stMainBlockContainer {
+    max-width: 100% !important;
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+  }
+}
+</style>
+''', unsafe_allow_html=True)
+st.title('🚢 Lọc Job Tàu')
+render()
