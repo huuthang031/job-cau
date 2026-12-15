@@ -1,3 +1,4 @@
+import html
 """Màn hình lọc job tàu từ các tentative.json trên Supabase Storage."""
 import os, re, unicodedata, requests, pandas as pd, streamlit as st
 from PIL import Image, ImageDraw, ImageFont
@@ -592,28 +593,39 @@ def render_productivity():
             })
         truck_table=pd.DataFrame(rows).sort_values('Số xe',key=lambda s:s.str.casefold()).reset_index(drop=True)
         truck_table.insert(0,'STT',range(1,len(truck_table)+1))
-        # Bảng Streamlit native; blank values instead of zero; compact and responsive.
-        display_table = truck_table.copy()
-        for col in ['Cont 20', 'Cont 40', 'Tổng']:
-            display_table[col] = display_table[col].map(lambda v: None if pd.isna(v) or v == 0 else int(v))
-        styled = display_table.style.set_properties(**{'text-align': 'center'}).set_table_styles([
-            {'selector': 'th', 'props': [('text-align', 'center'), ('font-weight', '600')]},
-            {'selector': 'td', 'props': [('padding', '0.2rem 0.3rem'), ('text-align', 'center')]},
-        ], overwrite=False)
-        st.dataframe(
-            styled,
-            use_container_width=True,
-            hide_index=True,
-            height=min(38 * (len(display_table) + 1) + 8, 420),
-            column_config={
-                'STT': st.column_config.NumberColumn(width='small'),
-                'Số xe': st.column_config.TextColumn(width='small'),
-                'Cont 20': st.column_config.NumberColumn(width='small'),
-                'Cont 40': st.column_config.NumberColumn(width='small'),
-                'Tổng': st.column_config.NumberColumn(width='small'),
-                'Thời gian cuối cùng': st.column_config.TextColumn(width='medium'),
-            }
-        )
+        # Responsive HTML trong iframe Streamlit để table co theo viewport.
+        headers=list(truck_table.columns)
+        html_rows=[]
+        for _, rr in truck_table.iterrows():
+            cells=[]
+            for col in headers:
+                val=rr[col]
+                if col in ('Cont 20','Cont 40','Tổng') and (pd.isna(val) or val == 0):
+                    val=''
+                elif pd.isna(val):
+                    val=''
+                else:
+                    val=str(val)
+                cells.append('<td>'+html.escape(val)+'</td>')
+            html_rows.append('<tr>'+''.join(cells)+'</tr>')
+        html_doc='''<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#222}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+th,td{border:1px solid #d9dee5;padding:7px 4px;text-align:center;overflow-wrap:anywhere}
+th{background:#f1f5f9;font-weight:600}
+th:nth-child(1),td:nth-child(1){width:6%}th:nth-child(2),td:nth-child(2){width:14%}
+th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4),th:nth-child(5),td:nth-child(5){width:10%}
+th:nth-child(6),td:nth-child(6){width:50%}
+@media(max-width:600px){table{font-size:10px}th,td{padding:5px 1px;word-break:break-word}
+th:nth-child(1),td:nth-child(1){width:7%}th:nth-child(2),td:nth-child(2){width:15%}
+th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4),th:nth-child(5),td:nth-child(5){width:10%}
+th:nth-child(6),td:nth-child(6){width:48%;font-size:9px}}
+</style></head><body><table><thead><tr>'''
+        html_doc+=''.join('<th>'+html.escape(str(h))+'</th>' for h in headers)
+        html_doc+='</tr></thead><tbody>'+''.join(html_rows)+'</tbody></table></body></html>'
+        st.components.v1.html(html_doc,height=min(42*(len(truck_table)+1)+10,400),scrolling=False)
+
 
 def render():
     tab1,tab2=st.tabs(['🚢 Lọc Job Cầu','📊 Sản lượng xe'])
