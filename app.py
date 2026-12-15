@@ -507,7 +507,6 @@ def render_export():
     st.markdown(table_html,unsafe_allow_html=True)
 
 
-@st.fragment(run_every='60s')
 def render_productivity():
     st.subheader('📊 Sản lượng xe')
     if st.button('🔄 Làm mới dữ liệu', key='refresh_productivity_data'):
@@ -515,17 +514,10 @@ def render_productivity():
         st.session_state.pop('vessel_jobs_loaded_at', None)
         load_jobs.clear()
         st.rerun()
-    st.caption('Tự làm mới dữ liệu mỗi 60 giây khi trang đang mở.')
     try:
-        from zoneinfo import ZoneInfo
-        refresh_now=pd.Timestamp.now(tz=ZoneInfo('Asia/Ho_Chi_Minh'))
-        loaded_at=st.session_state.get('vessel_jobs_loaded_at')
-        age_seconds=(refresh_now-loaded_at).total_seconds() if loaded_at is not None else 999999
-        if 'vessel_jobs_df' not in st.session_state or age_seconds >= 60:
-            # Tự tải lại nguồn Jobs tối đa mỗi 60 giây khi tab đang mở.
-            load_jobs.clear()
+        if 'vessel_jobs_df' not in st.session_state:
             st.session_state['vessel_jobs_df']=load_jobs()
-            st.session_state['vessel_jobs_loaded_at']=refresh_now
+            st.session_state['vessel_jobs_loaded_at']=pd.Timestamp.now()
         raw=st.session_state['vessel_jobs_df'].copy()
     except Exception as e:
         st.error('Không tải được dữ liệu sản lượng: '+str(e)); return
