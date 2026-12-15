@@ -618,7 +618,7 @@ def render():
         render_productivity()
 
 
-st.set_page_config(page_title='Lọc Job Tàu', page_icon='🚢', layout='wide')
+st.set_page_config(page_title='Công cụ cho chỉ đạo Tân Vũ', page_icon='🚢', layout='wide')
 st.markdown('''
 <style>
 @media (min-width: 900px) {
