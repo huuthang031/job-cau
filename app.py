@@ -592,36 +592,28 @@ def render_productivity():
             })
         truck_table=pd.DataFrame(rows).sort_values('Số xe',key=lambda s:s.str.casefold()).reset_index(drop=True)
         truck_table.insert(0,'STT',range(1,len(truck_table)+1))
-        # HTML table responsive: fit mobile viewport, no horizontal scrollbar.
+        # Bảng Streamlit native; blank values instead of zero; compact and responsive.
         display_table = truck_table.copy()
         for col in ['Cont 20', 'Cont 40', 'Tổng']:
-            display_table[col] = display_table[col].map(lambda v: '' if pd.isna(v) or v == 0 else str(v))
-        html_table = display_table.to_html(index=False, escape=True, classes='prod-table')
-        st.markdown('''
-        <style>
-        .prod-wrap{width:100%;max-width:900px}
-        table.prod-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
-        table.prod-table th,table.prod-table td{border:1px solid #d9dee5;padding:7px 5px;text-align:center;overflow-wrap:anywhere}
-        table.prod-table th{background:#f1f5f9;font-weight:600;color:#334155}
-        table.prod-table th:nth-child(1),table.prod-table td:nth-child(1){width:6%}
-        table.prod-table th:nth-child(2),table.prod-table td:nth-child(2){width:14%}
-        table.prod-table th:nth-child(3),table.prod-table td:nth-child(3),
-        table.prod-table th:nth-child(4),table.prod-table td:nth-child(4),
-        table.prod-table th:nth-child(5),table.prod-table td:nth-child(5){width:11%}
-        table.prod-table th:nth-child(6),table.prod-table td:nth-child(6){width:47%;white-space:normal}
-        @media(max-width:600px){
-          table.prod-table{font-size:11px}
-          table.prod-table th,table.prod-table td{padding:5px 2px}
-          table.prod-table th:nth-child(1),table.prod-table td:nth-child(1){width:7%}
-          table.prod-table th:nth-child(2),table.prod-table td:nth-child(2){width:15%}
-          table.prod-table th:nth-child(3),table.prod-table td:nth-child(3),
-          table.prod-table th:nth-child(4),table.prod-table td:nth-child(4),
-          table.prod-table th:nth-child(5),table.prod-table td:nth-child(5){width:10%}
-          table.prod-table th:nth-child(6),table.prod-table td:nth-child(6){width:48%;font-size:10px}
-        }
-        </style>
-        <div class="prod-wrap">''' + html_table + '</div>',
-        unsafe_allow_html=True)
+            display_table[col] = display_table[col].map(lambda v: None if pd.isna(v) or v == 0 else int(v))
+        styled = display_table.style.set_properties(**{'text-align': 'center'}).set_table_styles([
+            {'selector': 'th', 'props': [('text-align', 'center'), ('font-weight', '600')]},
+            {'selector': 'td', 'props': [('padding', '0.2rem 0.3rem'), ('text-align', 'center')]},
+        ], overwrite=False)
+        st.dataframe(
+            styled,
+            use_container_width=True,
+            hide_index=True,
+            height=min(38 * (len(display_table) + 1) + 8, 420),
+            column_config={
+                'STT': st.column_config.NumberColumn(width='small'),
+                'Số xe': st.column_config.TextColumn(width='small'),
+                'Cont 20': st.column_config.NumberColumn(width='small'),
+                'Cont 40': st.column_config.NumberColumn(width='small'),
+                'Tổng': st.column_config.NumberColumn(width='small'),
+                'Thời gian cuối cùng': st.column_config.TextColumn(width='medium'),
+            }
+        )
 
 def render():
     tab1,tab2=st.tabs(['🚢 Lọc Job Cầu','📊 Sản lượng xe'])
