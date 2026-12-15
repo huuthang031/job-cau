@@ -221,7 +221,7 @@ def load_jobs():
     return jobs_df
 
 def render_export():
-    st.subheader('Lọc job tàu')
+    st.subheader('Lọc job xuất tàu')
 
     # Tải dữ liệu một lần trong phiên; bộ lọc không làm mới nguồn.
     if st.button('🔄 Làm mới dữ liệu', key='reload_vessel_jobs'):
@@ -656,5 +656,5 @@ st.markdown('''
 }
 </style>
 ''', unsafe_allow_html=True)
-st.title('🚢 Lọc Job Xuất Tàu')
+st.title('🚢 Công cụ cho Foreman TV')
 render()
