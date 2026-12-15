@@ -56,7 +56,7 @@ def _storage_headers():
     if not url or not key:
         raise RuntimeError('Thiếu SUPABASE_VESSEL_PLANS_URL hoặc SUPABASE_VESSEL_PLANS_KEY (Supabase riêng cho job tàu).')
     return url,{'apikey':key,'Authorization':'Bearer '+key,'Content-Type':'application/json'}
-@st.cache_data(ttl=300, show_spinner='Đang tải và ghép Jobs với Tentative...')
+@st.cache_data(ttl=300, show_spinner='Đang tải dữ liệu...')
 def load_jobs():
     from urllib.parse import quote
     url,h=_storage_headers()
