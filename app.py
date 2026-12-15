@@ -220,7 +220,7 @@ def load_jobs():
     return jobs_df
 
 def render_export():
-    st.subheader('Lọc Job hàng xuất')
+    st.subheader('Lọc job tàu')
 
     # Tải dữ liệu một lần trong phiên; bộ lọc không làm mới nguồn.
     if st.button('🔄 Làm mới dữ liệu', key='reload_vessel_jobs'):
@@ -530,19 +530,24 @@ def render_productivity():
     if d.empty:
         st.info('Hiện tại chưa có Job nhập hoàn thành.')
         return
-    d['_done']=pd.to_datetime(d.get('done_at',pd.Series(None,index=d.index)),errors='coerce')
+    # Streamlit Cloud thường chạy UTC. Chuyển done_at và now về múi giờ VN,
+    # xử lý cả ISO có Z/offset lẫn chuỗi timestamp không có timezone.
+    from zoneinfo import ZoneInfo
+    vn_tz=ZoneInfo('Asia/Ho_Chi_Minh')
+    done_raw=d.get('done_at',pd.Series(None,index=d.index)).astype(str).str.strip()
+    parsed=pd.to_datetime(done_raw,errors='coerce',utc=True)
+    # Với timestamp naive (không Z/offset), giả định nguồn TOS đã ghi giờ VN.
+    naive_mask=done_raw.ne('') & ~done_raw.str.contains(r'(Z|[+-]\\d{2}:?\\d{2})$',case=False,regex=True)
+    naive_local=pd.to_datetime(done_raw.where(naive_mask),errors='coerce')
+    if naive_local.notna().any():
+        naive_local=naive_local.dt.tz_localize(vn_tz,ambiguous='NaT', nonexistent='NaT').dt.tz_convert('UTC')
+        parsed.loc[naive_mask]=naive_local.loc[naive_mask]
+    d['_done']=parsed.dt.tz_convert(vn_tz)
     d=d[d['_done'].notna()].copy()
     if d.empty:
         st.warning('Có Job Import trạng thái C nhưng chưa có done_at hợp lệ.')
         return
-    now=pd.Timestamp.now()
-    # Chuẩn hóa timezone nếu nguồn done_at có timezone.
-    try:
-        tz=d['_done'].dt.tz
-    except Exception:
-        tz=None
-    if tz is not None:
-        now=now.tz_localize(tz) if now.tz is None else now.tz_convert(tz)
+    now=pd.Timestamp.now(tz=vn_tz)
     hour=now.hour
     shift_start=(hour//6)*6
     start=now.normalize()+pd.Timedelta(hours=shift_start)
@@ -613,7 +618,7 @@ def render():
         render_productivity()
 
 
-st.set_page_config(page_title='Công cụ cho chỉ đạo Tân Vũ', page_icon='🚢', layout='wide')
+st.set_page_config(page_title='Lọc Job Tàu', page_icon='🚢', layout='wide')
 st.markdown('''
 <style>
 @media (min-width: 900px) {
