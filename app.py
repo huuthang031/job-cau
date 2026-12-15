@@ -220,7 +220,7 @@ def load_jobs():
     return jobs_df
 
 def render_export():
-    st.subheader('Lọc job tàu')
+    st.subheader('Công cụ cho chỉ đạo Tân Vũ')
 
     # Tải dữ liệu một lần trong phiên; bộ lọc không làm mới nguồn.
     if st.button('🔄 Làm mới dữ liệu', key='reload_vessel_jobs'):
