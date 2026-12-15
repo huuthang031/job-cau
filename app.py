@@ -220,7 +220,7 @@ def load_jobs():
     return jobs_df
 
 def render_export():
-    st.subheader('Công cụ cho chỉ đạo Tân Vũ')
+    st.subheader('Lọc Job hàng xuất')
 
     # Tải dữ liệu một lần trong phiên; bộ lọc không làm mới nguồn.
     if st.button('🔄 Làm mới dữ liệu', key='reload_vessel_jobs'):
@@ -613,7 +613,7 @@ def render():
         render_productivity()
 
 
-st.set_page_config(page_title='Lọc Job Tàu', page_icon='🚢', layout='wide')
+st.set_page_config(page_title='Công cụ cho chỉ đạo Tân Vũ', page_icon='🚢', layout='wide')
 st.markdown('''
 <style>
 @media (min-width: 900px) {
