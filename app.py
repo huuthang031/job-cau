@@ -247,7 +247,7 @@ def render():
             st.warning('Tự làm mới chưa thành công, đang giữ dữ liệu đã tải: '+str(e))
 
     if df.empty:
-        st.info('Hiện không có Job cầu nào thỏa điều kiện nguồn: IO = Export và Status khác C. Đã đọc Jobs nhưng kết quả lọc bằng 0; đây không phải lỗi Supabase.')
+        st.info('Hiện không có Job xuất nào')
         return
 
     if '_tentative_error' in df.columns:
